@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { test } from 'node:test';
@@ -7,11 +6,6 @@ import assert from 'node:assert/strict';
 import { verifyWindowsZxpStage } from '../verify-windows-zxp-stage.mjs';
 
 const VERSION = '0.10.3';
-const RUNTIME_BYTES = Buffer.from('fixture OpenCode runtime');
-const RUNTIME_MANIFEST = Object.freeze({
-  binarySizeBytes: RUNTIME_BYTES.length,
-  binarySha256: createHash('sha256').update(RUNTIME_BYTES).digest('hex'),
-});
 
 async function write(root, relative, value) {
   const file = path.join(root, ...relative.split('/'));
@@ -34,9 +28,7 @@ async function fixture(t, version = VERSION) {
     'host/mcp/generated/aegp-rpc.schema.json',
     'host/mcp/skills_bundled/manifest.json',
     'jsx/runtime.jsx',
-    'shared/chat-attachments.mjs',
     'shared/tool-approval.mjs',
-    'runtime/opencode/opencode.exe',
   ];
   for (const file of files) {
     let value = '{}\n';
@@ -48,13 +40,13 @@ async function fixture(t, version = VERSION) {
       ].join('\n');
     }
     if (file === 'host/package.json') value = '{"dependencies":{"express":"4.22.2"}}\n';
-    await write(root, file, file === 'runtime/opencode/opencode.exe' ? RUNTIME_BYTES : value);
+    await write(root, file, value);
   }
   return root;
 }
 
-function verify(root, version = VERSION, runtimeManifest = RUNTIME_MANIFEST) {
-  return verifyWindowsZxpStage({ stageRoot: root, version, runtimeManifest });
+function verify(root, version = VERSION) {
+  return verifyWindowsZxpStage({ stageRoot: root, version });
 }
 
 test('accepts the direct host and panel ZXP payload', async (t) => {
@@ -62,7 +54,7 @@ test('accepts the direct host and panel ZXP payload', async (t) => {
   const result = verify(root);
   assert.equal(result.platform, 'windows-x64');
   assert.equal(result.version, VERSION);
-  assert.equal(result.fileCount, 14);
+  assert.equal(result.fileCount, 12);
 });
 
 test('rejects retired roots and nested native binaries', async (t) => {
@@ -70,7 +62,7 @@ test('rejects retired roots and nested native binaries', async (t) => {
   await write(root, 'runtime/windows-x64/node/node.exe', 'node');
   assert.throws(
     () => verify(root),
-    /unexpected runtime payload/,
+    /retired ZXP payload root is present: runtime/,
   );
 
   const nativeRoot = await fixture(t);
@@ -105,16 +97,8 @@ test('accepts semantic versions with any numeric major', async (t) => {
   assert.equal(verify(root, version).version, version);
 });
 
-test('rejects an OpenCode runtime with a mismatched size or SHA-256', async (t) => {
-  const wrongSize = await fixture(t);
-  assert.throws(
-    () => verify(wrongSize, VERSION, { ...RUNTIME_MANIFEST, binarySizeBytes: RUNTIME_BYTES.length + 1 }),
-    /runtime size mismatch/,
-  );
-
-  const wrongHash = await fixture(t);
-  assert.throws(
-    () => verify(wrongHash, VERSION, { ...RUNTIME_MANIFEST, binarySha256: '0'.repeat(64) }),
-    /runtime SHA-256 mismatch/,
-  );
+test('rejects a bundled OpenCode runtime', async (t) => {
+  const root = await fixture(t);
+  await write(root, 'runtime/opencode/opencode.exe', 'opencode');
+  assert.throws(() => verify(root), /retired ZXP payload root is present: runtime/);
 });

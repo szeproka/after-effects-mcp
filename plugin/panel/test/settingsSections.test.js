@@ -8,19 +8,20 @@ function storage(init = {}) {
   return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), map };
 }
 
-test('default state expands only the AI section', () => {
+test('default state expands only the connection section', () => {
   const state = defaultSectionState();
-  assert.equal(state.ai, true);
+  assert.equal(state.conn, true);
+  assert.equal(SECTION_IDS.includes('ai'), false);
   assert.equal(SECTION_IDS.includes('toolLibrary'), false);
   assert.equal(Object.hasOwn(state, 'toolLibrary'), false);
-  for (const id of SECTION_IDS.filter((x) => x !== 'ai')) assert.equal(state[id], false);
+  for (const id of SECTION_IDS.filter((x) => x !== 'conn')) assert.equal(state[id], false);
 });
 
 test('load/save round-trips and ignores junk values', () => {
   const s = storage();
-  const next = toggleSection(defaultSectionState(), 'conn');
+  const next = toggleSection(defaultSectionState(), 'gen');
+  assert.equal(next.gen, true);
   assert.equal(next.conn, true);
-  assert.equal(next.ai, true);
   saveSectionState(s, next);
   assert.deepEqual(loadSectionState(s), next);
   assert.deepEqual(loadSectionState(storage({ ae_mcp_settings_sections: '{bad json' })), defaultSectionState());

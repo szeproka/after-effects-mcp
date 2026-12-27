@@ -1,5 +1,4 @@
 import React from 'react';
-import { cliUpdateGuide } from '../lib/cliUpdates.js';
 import { PanelUpdateSettings } from '../components/shell/PanelUpdate';
 import pkg from '../../package.json';
 import { Badge } from '../components/core/Badge';
@@ -7,7 +6,6 @@ import { Button } from '../components/core/Button';
 import { IconButton } from '../components/core/IconButton';
 import { Switch } from '../components/core/Switch';
 import { Segmented } from '../components/core/Segmented';
-import { ChannelCard } from '../components/settings/ChannelCard';
 import { Input } from '../components/forms/Input';
 import { Select } from '../components/forms/Select';
 import { Field } from '../components/forms/Field';
@@ -18,19 +16,9 @@ import { loadSectionState, saveSectionState, toggleSection } from '../lib/settin
 import { createPlatformAdapter } from '../cep/platform/index';
 import { Toast } from '../components/shell/Toast';
 import { docsUrlForLocale, openExternal, REPO_URL } from '../lib/externalLinks.js';
-import { claudeSubDescriptor } from '../lib/backendCapabilities.js';
-
-// Fallbacks for a SettingsScreen rendered without the live descriptor from
-// App; they derive from the curated Claude list so no model id is repeated.
-const FALLBACK_CLAUDE_DESCRIPTOR = claudeSubDescriptor();
-const FALLBACK_MODEL_OPTIONS = FALLBACK_CLAUDE_DESCRIPTOR.models.map((entry) => ({
-  value: entry.id,
-  label: 'Claude ' + entry.label,
-}));
 
 const S = {
   zh: {
-    ai: 'AI 服务',
     conn: '连接',
     externalClients: '外接客户端',
     externalClientsCap: '复制宿主 URL，或为 Claude Desktop 使用 Node shim。',
@@ -41,17 +29,9 @@ const S = {
     sec: '安全',
     gen: '通用',
     about: '关于',
-    backend: '后端',
-    backendSub: 'Claude',
-    backendCodex: 'Codex',
-    backendOpenCode: 'OpenCode',
-    recheck: '重新检测',
-    providerInitializationFailed: 'Provider 初始化失败；当前列表已保留。请检查 OpenCode provider 配置后重新检测。',
-    save: '保存',
-    modelDefault: '默认模型（打开面板时使用）',
     port: '端口',
     workDir: '工作目录',
-    workDirHint: '默认使用 AEP 所在目录；未保存或目录不可写时使用用户目录。更改只对新会话生效，已有会话保持原目录。',
+    workDirHint: '默认使用 AEP 所在目录；未保存或目录不可写时使用用户目录。',
     browseWorkDir: '浏览…',
     resetWorkDir: '恢复默认',
     portHint: '默认 11488',
@@ -70,8 +50,6 @@ const S = {
     mins: (n) => `${n} 分钟前`,
     hours: (n) => `${n} 小时前`,
     language: '界面语言',
-    clipboardAttachments: '剪贴板附件粘贴',
-    clipboardAttachmentsHint: '允许 Ctrl+V 添加图片和文件。与其它剪贴板插件冲突时可关闭；文字粘贴、拖放和添加文件不受影响。',
     logLevel: '日志级别',
     exportLog: '导出日志',
     mcp: 'MCP 配置',
@@ -87,7 +65,6 @@ const S = {
     externalLinkFailed: '无法打开链接，请检查默认浏览器后重试。',
   },
   en: {
-    ai: 'AI service',
     conn: 'Connection',
     externalClients: 'External clients',
     externalClientsCap: 'Copy the host URL, or use the Node shim for Claude Desktop.',
@@ -98,18 +75,9 @@ const S = {
     sec: 'Security',
     gen: 'General',
     about: 'About',
-    backend: 'Backend',
-    backendSub: 'Claude',
-    backendCodex: 'Codex',
-    backendOpenCode: 'OpenCode',
-    recheck: 'Re-check',
-    providerInitializationFailed: 'Provider initialization failed; the current list was retained. '
-      + 'Check the OpenCode provider configuration, then re-check.',
-    save: 'Save',
-    modelDefault: 'Default model (used when the panel opens)',
     port: 'Port',
     workDir: 'Work directory',
-    workDirHint: 'Defaults to the AEP folder, or your home folder for unsaved projects or unwritable folders. Changes apply to new chats; existing chats keep their directory.',
+    workDirHint: 'Defaults to the AEP folder, or your home folder for unsaved projects or unwritable folders.',
     browseWorkDir: 'Browse…',
     resetWorkDir: 'Use default',
     portHint: 'Default 11488',
@@ -128,8 +96,6 @@ const S = {
     mins: (n) => `${n} min ago`,
     hours: (n) => `${n} h ago`,
     language: 'Language',
-    clipboardAttachments: 'Paste attachments from clipboard',
-    clipboardAttachmentsHint: 'Use Ctrl+V to attach images and files. Turn off if another clipboard plug-in conflicts; text paste, drag and drop, and Add files remain available.',
     logLevel: 'Log level',
     exportLog: 'Export log',
     mcp: 'MCP config',
@@ -304,13 +270,10 @@ function formatLastSeen(ts, t) {
 export function SettingsScreen({
   lang = 'zh',
   onLangChange,
-  clipboardAttachments = true,
-  onClipboardAttachmentsChange,
   port = 11488,
   onApplyPort,
   workDir = '',
   workDirError = '',
-  workDirDisabled = false,
   onApplyWorkDir,
   onBrowseWorkDir,
   onResetWorkDir,
@@ -324,33 +287,15 @@ export function SettingsScreen({
   onBlockMcpClient,
   onRegenToken,
   hostVersion = '-',
-  model = FALLBACK_CLAUDE_DESCRIPTOR.defaultModelId,
-  modelOptions,
-  modelSwitchable = true,
-  onModelChange,
-  backend = 'subscription',
-  onBackendChange,
-  channels = { claude: [], codex: [], opencode: [] },
-  activeChannel = '',
-  selectedChannel = '',
-  onSelectChannel,
-  onRecheckBackend,
-  onLoginChannel,
-  loginState = null,
-  recheckDisabled = false,
-  cliStatus = {},
   panelUpdate,
   onCheckPanelUpdate,
   onOpenPanelRelease,
-  providerManager = null,
-  providerInit = { state: 'checking', error: '' },
   logLevel = 'info',
   onLogLevel,
   onExportLogs,
   onRerunWizard,
 }) {
   const t = S[lang] || S.zh;
-  const providerInitMessage = t.providerInitializationFailed;
   const [externalLinkError, setExternalLinkError] = React.useState('');
   const [draftPort, setDraftPort] = React.useState(String(port));
   const [draftWorkDir, setDraftWorkDir] = React.useState(workDir);
@@ -391,48 +336,15 @@ export function SettingsScreen({
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 'var(--space-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
       {externalLinkError ? <Toast type="error" message={externalLinkError} onClose={() => setExternalLinkError('')} /> : null}
-      <Section id="ai" title={t.ai} expanded={sections.ai} onToggle={onToggleSection}>
-        <Field label={t.backend}>
-          <Segmented full value={backend} onChange={onBackendChange} options={[
-            { value: 'subscription', label: t.backendSub },
-            { value: 'codex', label: t.backendCodex },
-            { value: 'opencode', label: t.backendOpenCode },
-          ]} />
-        </Field>
-        <ChannelCard
-          lang={lang}
-          channels={backend === 'codex'
-            ? channels.codex : backend === 'opencode' ? channels.opencode : channels.claude}
-          activeChannel={activeChannel}
-          selectedChannel={selectedChannel}
-          onSelectChannel={onSelectChannel}
-          onRecheck={onRecheckBackend}
-          onLogin={onLoginChannel}
-          loginState={loginState}
-          recheckLabel={t.recheck}
-          recheckDisabled={recheckDisabled}
-        />
-        {providerInit.state === 'unavailable' ? (
-          <div role="alert" style={{ padding: '7px 8px', border: '1px solid var(--error-border)', borderRadius: 'var(--radius-md)', background: 'var(--error-bg)', color: 'var(--error)', font: '400 10px/1.5 var(--font-ui)' }}>
-            {providerInitMessage}{providerInit.detail || providerInit.error ? ` (${providerInit.detail || providerInit.error})` : ''}
-          </div>
-        ) : null}
-        <CliUpdateStatus backend={backend} lang={lang} {...cliStatus} onOpenExternal={handleExternalLink} />
-        {providerManager}
-        <Field label={t.modelDefault}>
-          <Select value={model} onChange={onModelChange} options={modelOptions || FALLBACK_MODEL_OPTIONS} />
-        </Field>
-      </Section>
-
       <Section id="conn" title={t.conn} expanded={sections.conn} onToggle={onToggleSection}>
         <Field label={t.workDir} caption={workDirError || t.workDirHint}>
           <div style={{ display: 'flex', gap: 6 }}>
-            <Input mono value={draftWorkDir} disabled={workDirDisabled} onChange={setDraftWorkDir} style={{ flex: 1 }} />
-            <Button variant="secondary" disabled={workDirDisabled} onClick={() => onApplyWorkDir?.(draftWorkDir)}>{t.apply}</Button>
+            <Input mono value={draftWorkDir} onChange={setDraftWorkDir} style={{ flex: 1 }} />
+            <Button variant="secondary" onClick={() => onApplyWorkDir?.(draftWorkDir)}>{t.apply}</Button>
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-            <Button variant="secondary" disabled={workDirDisabled} onClick={onBrowseWorkDir}>{t.browseWorkDir}</Button>
-            <Button variant="secondary" disabled={workDirDisabled} onClick={onResetWorkDir}>{t.resetWorkDir}</Button>
+            <Button variant="secondary" onClick={onBrowseWorkDir}>{t.browseWorkDir}</Button>
+            <Button variant="secondary" onClick={onResetWorkDir}>{t.resetWorkDir}</Button>
           </div>
         </Field>
         <Field label={t.port} hint={t.portHint}>
@@ -501,9 +413,6 @@ export function SettingsScreen({
       </Section>
 
       <Section id="gen" title={t.gen} expanded={sections.gen} onToggle={onToggleSection}>
-        <Field label={t.clipboardAttachments} caption={t.clipboardAttachmentsHint} layout="row">
-          <Switch title={t.clipboardAttachments} checked={clipboardAttachments} onChange={onClipboardAttachmentsChange} />
-        </Field>
         <Field label={t.language}>
           <Segmented full value={lang} onChange={onLangChange} options={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'English' }]} />
         </Field>
@@ -536,45 +445,6 @@ export function SettingsScreen({
           <Button variant="ghost" size="sm" icon="rotate-cw" onClick={onRerunWizard}>{t.rerunWizard}</Button>
         </div>
       </Section>
-    </div>
-  );
-}
-
-export function CliUpdateStatus({ backend, probe, update, notice, lang = 'zh', onOpenExternal }) {
-  const en = lang === 'en';
-  const cli = probe?.cli;
-  const guide = cliUpdateGuide(backend, cli, lang);
-  const key = 'ae_mcp_cli_dismiss_' + backend;
-  const identity = `${cli?.path || ''}:${update?.latest || ''}`;
-  const [dismissed, setDismissed] = React.useState('');
-  React.useEffect(() => {
-    try { setDismissed(window.localStorage.getItem(key) || ''); } catch {}
-  }, [key]);
-  const newer = update?.status === 'update' && dismissed !== identity;
-  const running = probe?.runningCli;
-  const changed = running && (running.version !== cli?.version || running.path !== cli?.path);
-  return (
-    <div role="status" style={{ font: '400 11px/1.5 var(--font-ui)', color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
-      <div>{en ? 'Selected CLI' : '所选 CLI'}: {cli?.version || (en ? 'Unknown' : '未知')} · {guide.source}</div>
-      {cli?.path ? <div style={{ fontFamily: 'var(--font-mono)' }}>{cli.path}</div> : null}
-      <div>{update?.status === 'checking' ? (en ? 'Checking stable version…' : '正在检查稳定版…')
-        : update?.status === 'unknown' || !update ? (en ? 'Stable version unknown; chat is unaffected.' : '稳定版未知，不影响聊天。')
-          : `${en ? 'Upstream stable' : '上游稳定版'}: ${update.latest}`}</div>
-      {changed ? <div>{en ? `This session still runs ${running.version}. Start a new conversation to use the updated CLI.`
-        : `当前会话仍运行 ${running.version}；新建对话后使用更新的 CLI。`}</div> : null}
-      {notice ? <div>{notice}</div> : null}
-      {newer ? <div style={{ marginTop: 6 }}>
-        <div>{en ? `Update available: ${update.current} → ${update.latest}` : `有可用更新：${update.current} → ${update.latest}`}</div>
-        <div>{guide.detail}</div>
-        {guide.command ? <code>{guide.command}</code> : null}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-          <Button variant="secondary" size="sm" onClick={() => onOpenExternal(guide.url)}>{en ? 'Update guide' : '更新指引'}</Button>
-          <Button variant="ghost" size="sm" onClick={() => {
-            setDismissed(identity);
-            try { window.localStorage.setItem(key, identity); } catch {}
-          }}>{en ? 'Dismiss' : '关闭提醒'}</Button>
-        </div>
-      </div> : null}
     </div>
   );
 }

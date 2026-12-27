@@ -1,11 +1,11 @@
-// Only the AI settings section starts expanded; expansion state persists per
+// Only the connection section starts expanded; expansion state persists per
 // machine.
 const KEY = 'ae_mcp_settings_sections';
 
-export const SECTION_IDS = ['ai', 'conn', 'externalClients', 'sec', 'gen', 'about'];
+export const SECTION_IDS = ['conn', 'externalClients', 'sec', 'gen', 'about'];
 
 export function defaultSectionState() {
-  return { ai: true, conn: false, externalClients: false, sec: false, gen: false, about: false };
+  return { conn: true, externalClients: false, sec: false, gen: false, about: false };
 }
 
 export function loadSectionState(storage) {

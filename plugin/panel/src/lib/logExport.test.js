@@ -26,18 +26,16 @@ test('buildLogExport includes all diagnostic sections and sources', () => {
     }],
     hostLogDisk: [{ ts: '2026-08-18T10:01:00Z', pid: 10, level: 'info', source: 'activity', message: 'disk line' }],
     panelLogs: ['[10:02] panel line'],
-    backendStderrTails: { claude: 'claude stderr', codex: '', opencode: 'opencode stderr' },
   });
   for (const heading of [
     '# ae-mcp diagnostics bundle', '## diagnostics', '## host activity (last N)',
     '## host log (memory, last 500)', '## host log (disk tail, 2 days, last 500)',
-    '## panel log (1)', '## backend stderr tails',
+    '## panel log (1)',
     '## previewFrame branches',
   ]) assert.match(text, new RegExp(heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(text, /summary: comp\/saveFrameToPng=1\s+failed=0/);
   assert.match(text, /#5 2026-08-19T10:00:01\.000Z client=claude engine=- ok=false disposition=uncertain error="JSX timeout after 3000ms"/);
   assert.ok(text.includes('tool=ae_exec transport=mcp scriptChars=42 scriptHead="throw new Error(\\"boom\\")" hinted=true hintIndex=6'));
-  assert.match(text, /## backend errors \(last 50, memory \+ disk\)/);
 });
 
 test('a missing source only makes its own section unavailable', () => {

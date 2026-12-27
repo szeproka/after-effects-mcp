@@ -8,32 +8,11 @@ function makeDeps({
   token = TOKEN,
   sessionAt = Date.now(),
   execResult = 'pong',
-  resolutions = {},
 } = {}) {
   const calls = [];
   const fs = {
     existsSync: () => token !== null,
     readFileSync: () => token,
-  };
-  const defaults = {
-    claude: {
-      ok: true,
-      path: '/Users/tester/.local/bin/claude',
-      source: 'path',
-      version: '2.1.0',
-    },
-    codex: {
-      ok: true,
-      path: '/Users/tester/.local/bin/codex',
-      source: 'path',
-      version: '1.2.0',
-    },
-    opencode: {
-      ok: true,
-      path: '/Users/tester/.local/bin/opencode',
-      source: 'path',
-      version: '1.0.0',
-    },
   };
   return {
     calls,
@@ -49,15 +28,9 @@ function makeDeps({
         configRoot: '/Users/tester/.ae-mcp',
         join: (parts) => parts.join('/'),
       },
-      resolveExecutable: async (id) => ({
-        id,
-        argsPrefix: [],
-        ...(resolutions[id] || defaults[id] || {
-          ok: false,
-          code: 'NOT_FOUND',
-          attempts: [],
-        }),
-      }),
+      resolveExecutable: async (id) => {
+        throw new Error('diagnostics must not look for a program: ' + id);
+      },
     },
     fetchImpl: async (url, options = {}) => {
       calls.push({ url, options });
@@ -76,7 +49,7 @@ function makeDeps({
   };
 }
 
-test('runDiagnostics checks host, MCP session, AE, and the three optional CLIs', async () => {
+test('runDiagnostics checks host, MCP session and AE, and starts no AI CLI', async () => {
   const deps = makeDeps();
   const items = await runDiagnostics({ ...deps, port: 11488 });
   assert.deepEqual(items.map((item) => item.id), [
@@ -85,9 +58,6 @@ test('runDiagnostics checks host, MCP session, AE, and the three optional CLIs',
     'mcp-session',
     'ae-project',
     'extendscript-ping',
-    'claude',
-    'codex',
-    'opencode',
   ]);
   assert.ok(items.every((item) => item.ok));
   assert.match(items[0].detail, /0\.9\.6/);
@@ -126,45 +96,4 @@ test('runDiagnostics exec probes identify as the panel-internal client', async (
       'panel-diagnostics/internal',
     );
   }
-});
-
-test('missing optional CLIs use channel-specific hints and actions', async () => {
-  const items = await runDiagnostics({
-    ...makeDeps({
-      resolutions: {
-        claude: { ok: false, code: 'NOT_FOUND' },
-        opencode: { ok: false, code: 'NOT_FOUND' },
-      },
-    }),
-    port: 11488,
-  });
-  assert.deepEqual(
-    items.find((item) => item.id === 'claude').action,
-    { kind: 'open-login-terminal', tool: 'claude' },
-  );
-  assert.equal(items.find((item) => item.id === 'opencode').action, undefined);
-  assert.match(items.find((item) => item.id === 'opencode').fixHint.en, /opencode/);
-});
-
-test('failed CLI diagnostics include at most three attempted paths', async () => {
-  const items = await runDiagnostics({
-    ...makeDeps({
-      resolutions: {
-        codex: {
-          ok: false,
-          code: 'ARCH_MISMATCH',
-          attempts: [
-            { path: '/one/codex' },
-            { path: '/two/codex' },
-            { path: '/three/codex' },
-            { path: '/four/codex' },
-          ],
-        },
-      },
-    }),
-    port: 11488,
-  });
-  const codex = items.find((item) => item.id === 'codex');
-  assert.match(codex.detail, /^ARCH_MISMATCH\ntried: \/one\/codex; \/two\/codex; \/three\/codex$/);
-  assert.equal(codex.detail.includes('/four/codex'), false);
 });

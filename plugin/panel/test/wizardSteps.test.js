@@ -1,17 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CLI_STEPS,
   HOST_STEPS,
   OPTIONAL_CLIENT_STEPS,
   initialStepStates,
   stepReducer,
 } from '../src/lib/wizardSteps.js';
 
-test('wizard steps cover host health, three AI CLIs, and optional shim Node', () => {
+test('wizard steps cover host health and optional shim Node, no AI CLI', () => {
   assert.deepEqual(HOST_STEPS, ['host']);
-  assert.deepEqual(CLI_STEPS, ['claude', 'codex', 'opencode']);
   assert.deepEqual(OPTIONAL_CLIENT_STEPS, ['node']);
+  assert.deepEqual(Object.keys(initialStepStates()), ['host', 'node']);
   assert.equal(Object.hasOwn(initialStepStates(), 'uv'), false);
   assert.equal(Object.hasOwn(initialStepStates(), 'aeMcp'), false);
 });

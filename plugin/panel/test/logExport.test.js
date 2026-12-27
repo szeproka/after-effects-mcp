@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { buildLogExport, exportFileName, keepLogLine, redactSecrets } from '../src/lib/logExport.js';
 import { revealLogExport, writeLogExport } from '../src/cep/logExportFs.js';
 
-test('buildLogExport aggregates panel logs, host info, and backend stderr', () => {
+test('buildLogExport aggregates panel logs and host info', () => {
   const text = buildLogExport({
     panelLogs: ['[10:00:00] Host ready on 127.0.0.1:11488', '[10:00:05] Error: boom'],
     hostInfo: { hostVersion: '0.9.0' },
-    backendStderrTails: { claude: 'backend stderr line' },
     version: '0.9.0',
     now: new Date('2026-07-03T10:00:00Z'),
   });
@@ -17,8 +16,7 @@ test('buildLogExport aggregates panel logs, host info, and backend stderr', () =
   assert.match(text, /host-version: 0\.9\.0/);
   assert.match(text, /## panel log \(2\)/);
   assert.match(text, /Error: boom/);
-  assert.match(text, /## backend stderr tails/);
-  assert.match(text, /backend stderr line/);
+  assert.doesNotMatch(text, /## backend/);
 });
 
 test('exportFileName is timestamped and filesystem-safe', () => {
@@ -84,10 +82,9 @@ test('redactSecrets hides opaque provider references completely', () => {
   );
 });
 
-test('buildLogExport applies redaction to panel logs and backend stderr', () => {
+test('buildLogExport applies redaction to panel logs', () => {
   const text = buildLogExport({
-    panelLogs: ['[t] using key sk-abcdef1234567890'],
-    backendStderrTails: { claude: 'env ANTHROPIC_API_KEY=sk-zyxwvu9876543210' },
+    panelLogs: ['[t] using key sk-abcdef1234567890', 'env ANTHROPIC_API_KEY=sk-zyxwvu9876543210'],
     version: '0.9.0',
   });
   assert.ok(!text.includes('sk-abcdef1234567890'));
@@ -114,7 +111,6 @@ test('buildLogExport applies exact active-secret redaction without retaining a p
   const secret = 'opaque-active-provider-value';
   const text = buildLogExport({
     panelLogs: [`upstream echoed ${secret}`],
-    backendStderrTails: { claude: `failure body ${secret}` },
     exactSecrets: [secret],
   });
   assert.equal(text.includes(secret), false);
@@ -127,7 +123,6 @@ test('buildLogExport removes JSON-escaped exact secrets from values and object k
     const escaped = JSON.stringify(secret).slice(1, -1);
     const text = buildLogExport({
       panelLogs: [`[t] ${payload}`],
-      backendStderrTails: { claude: payload },
       exactSecrets: [secret],
     });
     assert.equal(text.includes(secret), false);
@@ -218,27 +213,8 @@ test('buildLogExport truncates generic multiline credential syntax at the entry 
   assert.equal((text.match(/\[redacted\]/g) || []).length, 3);
 });
 
-test('backend stderr is redacted line by line without losing later diagnostics', () => {
+test('host log entries hide URLs', () => {
   const text = buildLogExport({
-    backendStderrTails: {
-      claude: [
-        'sessionId: abc',
-        'Authorization: Bearer xyz',
-        'https://relay.example/v1?key=SECRET',
-        'plain relay https://relay.example/v1',
-        '{"sessionId":"abc","prompt":"request-body-must-not-survive"}',
-        'Error: ECONNREFUSED 127.0.0.1:443',
-        '    at connect (node:net:123:4)',
-      ].join('\n'),
-    },
-    backendErrors: [{
-      ts: '2026-08-22T10:00:00Z',
-      backend: 'claude',
-      code: 'AUTH_REQUIRED',
-      kind: 'auth',
-      message: 'Claude authentication is required at https://relay.example/v1.',
-      detail: 'exit 1; see https://relay.example/status',
-    }],
     hostLogMemory: [{
       ts: '2026-08-22T10:00:00Z',
       level: 'error',
@@ -248,34 +224,9 @@ test('backend stderr is redacted line by line without losing later diagnostics',
     }],
   });
 
-  assert.match(text, /## backend errors \(last 50, memory \+ disk\)/);
-  assert.match(text, /code=AUTH_REQUIRED/);
-  assert.match(text, /## backend stderr tails/);
+  assert.match(text, /relay failed at/);
   assert.equal(text.includes('relay.example'), false);
-  assert.equal(text.includes('Bearer'), false);
-  assert.equal(text.includes('SECRET'), false);
-  assert.equal(text.includes('request-body-must-not-survive'), false);
   assert.equal(text.includes('http'), false);
-  assert.match(text, /ECONNREFUSED 127\.0\.0\.1:443/);
-  assert.match(text, /at connect \(node:net:123:4\)/);
-});
-
-test('backend errors merge disk chat failures from earlier host processes and dedupe memory copies', () => {
-  const text = buildLogExport({
-    backendErrors: [{
-      ts: '2026-08-22T10:00:00Z', backend: 'claude', code: 'AUTH_REQUIRED', kind: 'auth', message: 'login required',
-    }],
-    hostLogDisk: [
-      { ts: '2026-08-21T09:00:00Z', pid: 41, level: 'error', source: 'chat', backend: 'codex', code: 'TIMEOUT', kind: 'backend', message: 'old timeout', detail: 'disk detail' },
-      { ts: '2026-08-22T10:00:00Z', pid: 42, level: 'error', source: 'chat', backend: 'claude', code: 'AUTH_REQUIRED', kind: 'auth', message: 'login required', detail: 'disk copy' },
-      { ts: '2026-08-22T11:00:00Z', pid: 43, level: 'info', source: 'chat', backend: 'opencode', code: 'NOPE', kind: 'backend', message: 'not an error' },
-    ],
-  });
-  assert.match(text, /pid=41 backend=codex code=TIMEOUT/);
-  assert.match(text, /pid=42 backend=claude code=AUTH_REQUIRED/);
-  const backendSection = text.split('## backend errors (last 50, memory + disk)\n')[1].split('\n\n## backend stderr tails')[0];
-  assert.equal((backendSection.match(/login required/g) || []).length, 1);
-  assert.doesNotMatch(backendSection, /not an error/);
 });
 
 test('a sensitive host extra does not truncate sibling message and error fields', () => {

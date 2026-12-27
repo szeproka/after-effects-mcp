@@ -3,9 +3,6 @@ import { createPlatformAdapter } from './platform/index.js';
 const OUTPUT_TAIL = 8192;
 const TOOL_IDS = {
   node: 'node',
-  claude: 'claude',
-  codex: 'codex',
-  opencode: 'opencode',
 };
 
 async function detectHost({ port = 11488, fetchImpl } = {}) {
@@ -32,9 +29,7 @@ export async function detectTool(id, options = {}) {
   const adapter = options.platform || createPlatformAdapter();
   const executableId = TOOL_IDS[id];
   if (!executableId) return { ok: false, detail: 'unsupported tool id' };
-  const resolveOptions = id === 'node'
-    ? { minimumVersion: '18.0.0' }
-    : (id === 'claude' ? { minimumVersion: '2.0.0' } : {});
+  const resolveOptions = { minimumVersion: '18.0.0' };
   const resolved = await adapter.resolveExecutable(executableId, resolveOptions);
   if (!resolved.ok) {
     return { ok: false, detail: resolved.code, resolution: resolved };
@@ -57,7 +52,7 @@ export function buildInstallCommands({ platform } = {}) {
     })
     : {};
   const result = {};
-  for (const id of ['node', 'claude']) {
+  for (const id of ['node']) {
     if (commands?.[id]) result[id] = commands[id];
   }
   return result;

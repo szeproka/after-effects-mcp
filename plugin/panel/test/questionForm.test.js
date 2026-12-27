@@ -242,19 +242,10 @@ test('contentForElicitation types values per schema and omits empty optional fie
   assert.deepEqual(content, { color: 'green', passes: ['depth'] });
 });
 
-// --- wiring: the form reaches the real UI and both backends' answer path ---
+// --- wiring: the form reaches the real UI ---
 
-test('chat renders question entries through the dedicated QuestionCard', () => {
-  const chat = readFileSync(new URL('../src/screens/ChatScreen.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /entry\.type === 'question'/);
-  assert.match(chat, /<QuestionCard/);
-  assert.match(chat, /onAnswerQuestion\(entry\.toolUseId, \{ action: 'submit', values \}\)/);
-  assert.match(chat, /onAnswerQuestion\(entry\.toolUseId, \{ action: 'cancel' \}\)/);
-});
-
-test('App wires answerQuestion and surfaces generic MCP elicitation as the same form', () => {
+test('App surfaces generic MCP elicitation as the question form', () => {
   const app = readFileSync(new URL('../src/app/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /onAnswerQuestion=\{\(id, result\) => activeBackend\?\.answerQuestion/);
   assert.match(app, /questionsFromElicitationSchema\(/);
   assert.match(app, /<QuestionFormDialog/);
   // The old always-decline stub must not come back.

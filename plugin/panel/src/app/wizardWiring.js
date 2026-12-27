@@ -6,7 +6,6 @@ import {
   runAction,
 } from '../cep/wizardActions.js';
 import {
-  CLI_STEPS,
   HOST_STEPS,
   OPTIONAL_CLIENT_STEPS,
   initialStepStates,
@@ -26,7 +25,6 @@ export function useWizardWiring({
   );
   const commandPreviews = React.useMemo(() => ({
     node: commandPreview(commands.node),
-    claude: commandPreview(commands.claude),
   }), [commands]);
 
   const updatePathOffer = React.useCallback(async (id, result) => {
@@ -113,7 +111,7 @@ export function useWizardWiring({
   React.useEffect(() => {
     if (bootDetectRef.current) return;
     bootDetectRef.current = true;
-    [...HOST_STEPS, ...CLI_STEPS, ...OPTIONAL_CLIENT_STEPS].forEach((id) => {
+    [...HOST_STEPS, ...OPTIONAL_CLIENT_STEPS].forEach((id) => {
       detect(id);
     });
   }, [detect]);

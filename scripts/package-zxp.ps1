@@ -51,29 +51,6 @@ foreach ($payload in $payloadRoots) {
         -Destination (Join-Path $stageDir $payload) -Recurse -Force
 }
 
-# The release ZXP ships the bundled OpenCode runtime; only the executable
-# enters the payload (the staging receipt stays local). This script is the
-# release-grade path, so a missing staged runtime is a hard failure.
-$openCodeRuntime = Join-Path $repoRoot 'scripts\package\runtime-staging\opencode\opencode.exe'
-if (-not (Test-Path -LiteralPath $openCodeRuntime -PathType Leaf)) {
-    throw "Bundled OpenCode runtime is missing: $openCodeRuntime - run 'node scripts/package/fetch-opencode-runtime.mjs' first"
-}
-$openCodeManifestPath = Join-Path $repoRoot 'scripts\package\opencode-runtime.json'
-$openCodeManifest = Get-Content -LiteralPath $openCodeManifestPath -Raw | ConvertFrom-Json
-$openCodeFile = Get-Item -LiteralPath $openCodeRuntime
-$openCodeHash = (Get-FileHash -LiteralPath $openCodeRuntime -Algorithm SHA256).Hash.ToLowerInvariant()
-# The manifest's sha256/sizeBytes pin the download archive; the staged file is
-# the executable extracted from it, so it is checked against the binary pins.
-if ($openCodeFile.Length -ne [int64]$openCodeManifest.binarySizeBytes) {
-    throw "Bundled OpenCode runtime size mismatch: expected $($openCodeManifest.binarySizeBytes), got $($openCodeFile.Length)"
-}
-if ($openCodeHash -ne [string]$openCodeManifest.binarySha256) {
-    throw "Bundled OpenCode runtime SHA-256 mismatch: expected $($openCodeManifest.binarySha256), got $openCodeHash"
-}
-New-Item -ItemType Directory -Force -Path (Join-Path $stageDir 'runtime\opencode') | Out-Null
-Copy-Item -LiteralPath $openCodeRuntime `
-    -Destination (Join-Path $stageDir 'runtime\opencode\opencode.exe') -Force
-
 # Tests and development-only fixtures never belong in the signed host payload.
 $hostTests = Join-Path $stageDir 'host\tests'
 if (Test-Path $hostTests) {
@@ -135,8 +112,7 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) {
     throw 'ZXP signature verification failed'
 }
-# The bundled OpenCode runtime puts the signed payload around 60 MB; the
-# ceiling exists only to catch runaway bloat, not to police the runtime.
+# The ceiling exists only to catch runaway bloat.
 $zxpSize = (Get-Item -LiteralPath $OutputPath).Length
 if ($zxpSize -ge 80MB) {
     throw "ZXP exceeds the 80 MB limit: $zxpSize bytes"

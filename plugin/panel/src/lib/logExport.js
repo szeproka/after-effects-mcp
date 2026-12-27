@@ -4,17 +4,6 @@ export function redactSecrets(text, exactSecrets = []) {
   return redactCredentialText(String(text ?? ''), exactSecrets);
 }
 
-export function attachmentPathSecrets({ draft, pendingTurn } = {}) {
-  const paths = [];
-  for (const item of draft?.items || []) {
-    if (typeof item?.ref?.localPath === 'string' && item.ref.localPath) paths.push(item.ref.localPath);
-  }
-  for (const attachment of pendingTurn?.attachments || []) {
-    if (typeof attachment?.localPath === 'string' && attachment.localPath) paths.push(attachment.localPath);
-  }
-  return [...new Set(paths)];
-}
-
 function scalar(value) {
   if (value === undefined || value === null || value === '') return '-';
   if (typeof value === 'object') {
@@ -40,12 +29,6 @@ function formatObject(value) {
 
 function appendRedacted(lines, value, exactSecrets) {
   lines.push(redactSecrets(value, exactSecrets));
-}
-
-function redactBackendStderrLine(value, exactSecrets) {
-  const text = String(value ?? '');
-  const bounded = text.replace(/https?:\/\/\S+/gi, '[redacted-url]');
-  return redactSecrets(bounded, exactSecrets);
 }
 
 function formatActivity(event) {
@@ -75,10 +58,6 @@ function redactedField(value, exactSecrets) {
     String(value ?? '').replace(/https?:\/\/\S+/gi, '[redacted-url]'),
     exactSecrets,
   );
-}
-
-function redactedBackendErrorField(value, exactSecrets) {
-  return redactBackendStderrLine(value, exactSecrets);
 }
 
 function redactedExtraValue(key, value, exactSecrets) {
@@ -111,49 +90,6 @@ function formatHostLog(event, exactSecrets = []) {
     scalar(redactedField(event.source, exactSecrets)),
     scalar(redactedField(event.message, exactSecrets)) + suffix,
   ].join(' ');
-}
-
-function formatBackendError(event, exactSecrets) {
-  if (!event || typeof event !== 'object') return '-';
-  return [
-    iso(event.ts),
-    'pid=' + scalar(redactedField(event.pid, exactSecrets)),
-    'backend=' + scalar(redactedField(event.backend, exactSecrets)),
-    'code=' + scalar(redactedField(event.code, exactSecrets)),
-    'kind=' + scalar(redactedField(event.kind, exactSecrets)),
-    'message=' + scalar(redactedBackendErrorField(event.message, exactSecrets)),
-    event.detail ? 'detail=' + scalar(redactedBackendErrorField(event.detail, exactSecrets)) : null,
-  ].filter(Boolean).join(' ');
-}
-
-function backendErrorKey(event) {
-  return [event.ts, event.backend, event.code, event.kind, event.message].map((value) => String(value ?? '')).join('\u0000');
-}
-
-function mergedBackendErrors(memoryErrors, diskEvents) {
-  const merged = [];
-  const positions = new Map();
-  const add = (event) => {
-    if (!event || typeof event !== 'object') return;
-    const key = backendErrorKey(event);
-    if (positions.has(key)) {
-      const index = positions.get(key);
-      if (event.pid !== undefined && merged[index].pid === undefined) merged[index] = event;
-      return;
-    }
-    positions.set(key, merged.length);
-    merged.push(event);
-  };
-  if (Array.isArray(memoryErrors)) memoryErrors.forEach(add);
-  if (Array.isArray(diskEvents)) diskEvents
-    .filter((event) => event && event.level === 'error' && event.source === 'chat')
-    .forEach(add);
-  return merged.sort((a, b) => {
-    const left = Date.parse(a.ts);
-    const right = Date.parse(b.ts);
-    if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
-    return 0;
-  });
 }
 
 function section(lines, title, producer, exactSecrets, alreadyRedacted = false) {
@@ -245,8 +181,6 @@ export function readDatedLogTail({ fsImpl, pathJoin, dir, prefix, suffix, now = 
 export function buildLogExport({
   panelLogs = [],
   hostInfo = {},
-  backendStderrTails = null,
-  backendErrors = [],
   hostActivity,
   hostLogMemory,
   hostLogDisk,
@@ -292,26 +226,6 @@ export function buildLogExport({
     return hostLogDisk.slice(-500).map((event) => formatHostLog(event, exactSecrets));
   }, exactSecrets, true);
   section(lines, '## panel log (' + panelLogs.length + ')', () => panelLogs.map(String), exactSecrets);
-  section(lines, '## backend errors (last 50, memory + disk)', () => {
-    if (!Array.isArray(backendErrors) && !Array.isArray(hostLogDisk)) return unavailable('backend error history is unavailable');
-    return mergedBackendErrors(backendErrors, hostLogDisk).slice(-50)
-      .map((event) => formatBackendError(event, exactSecrets));
-  }, exactSecrets, true);
-  section(lines, '## backend stderr tails', () => {
-    const tails = backendStderrTails;
-    if (!tails || typeof tails !== 'object' || !Object.keys(tails).length) return unavailable('no backend stderr tail is available');
-    const result = [];
-    for (const [name, tail] of Object.entries(tails)) {
-      result.push('### ' + name);
-      if (!tail) {
-        result.push('(empty)');
-        continue;
-      }
-      result.push(...String(tail).replace(/\r\n/g, '\n').split('\n')
-        .map((line) => redactBackendStderrLine(line, exactSecrets)));
-    }
-    return result;
-  }, exactSecrets, true);
   section(lines, '## previewFrame branches', () => {
     const previewSource = [hostLogMemory, hostLogDisk]
       .filter(Array.isArray)

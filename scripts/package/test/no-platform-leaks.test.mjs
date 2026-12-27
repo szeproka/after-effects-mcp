@@ -10,11 +10,7 @@ const CEP_ROOT = path.join(PANEL_SRC_ROOT, 'cep');
 const PLATFORM_ROOT = path.join(CEP_ROOT, 'platform') + path.sep;
 
 // Exact counts keep the remaining compatibility boundary narrow.
-const GATED_PLATFORM_ALLOWLIST = new Map([
-  // 'PowerShell' here is the Claude CLI builtin TOOL NAME being disallowed
-  // (--disallowedTools), not a system command invocation.
-  ['plugin/panel/src/cep/claudeAgentBackend.js::system-discovery-command', 1],
-]);
+const GATED_PLATFORM_ALLOWLIST = new Map();
 
 const FORBIDDEN_PLATFORM_PATTERNS = [
   { id: 'runtime-platform-branch', pattern: /\b(?:process|os)\s*(?:\.\s*(?:platform|arch)\b|\[\s*['"](?:platform|arch)['"]\s*\])/ },

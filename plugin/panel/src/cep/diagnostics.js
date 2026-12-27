@@ -10,8 +10,8 @@ const HINTS = {
     en: 'Restart the After Effects panel to regenerate ~/.ae-mcp/auth-token.',
   },
   'mcp-session': {
-    zh: '从面板对话或外部客户端发起一次 MCP 请求；外部客户端应连接宿主 /mcp URL。',
-    en: 'Send an MCP request from panel chat or an external client connected to the host /mcp URL.',
+    zh: '从外部客户端发起一次 MCP 请求；客户端应连接宿主 /mcp URL。',
+    en: 'Send an MCP request from an external client connected to the host /mcp URL.',
   },
   'ae-project': {
     zh: '确认 After Effects 允许脚本访问，并保持面板宿主运行。',
@@ -20,18 +20,6 @@ const HINTS = {
   'extendscript-ping': {
     zh: '重启面板宿主；如果仍失败，请重启 After Effects 后再试。',
     en: 'Restart the panel host. If it still fails, restart After Effects and try again.',
-  },
-  claude: {
-    zh: 'Claude CLI 为可选项；如需该通道，请安装并完成登录。',
-    en: 'Claude CLI is optional. Install it and sign in to use that channel.',
-  },
-  codex: {
-    zh: 'Codex CLI 为可选项；如需该通道，请安装并完成登录。',
-    en: 'Codex CLI is optional. Install it and sign in to use that channel.',
-  },
-  opencode: {
-    zh: 'opencode CLI 为可选项；如需自定义 provider 通道，请安装并配置它。',
-    en: 'The opencode CLI is optional. Install and configure it for custom providers.',
   },
 };
 
@@ -185,27 +173,6 @@ export async function runDiagnostics({
       ok: false,
       detail: error.message,
       fixHint: HINTS['extendscript-ping'],
-    });
-  }
-
-  for (const id of ['claude', 'codex', 'opencode']) {
-    const options = id === 'claude' ? { minimumVersion: '2.0.0' } : {};
-    const result = await adapter.resolveExecutable(id, options);
-    items.push({
-      id,
-      ok: result.ok,
-      detail: result.ok
-        ? [result.version, result.path].filter(Boolean).join(' · ')
-        : [
-          result.code,
-          Array.isArray(result.attempts) && result.attempts.length
-            ? 'tried: ' + result.attempts.slice(0, 3).map((attempt) => attempt.path).filter(Boolean).join('; ')
-            : '',
-        ].filter(Boolean).join('\n'),
-      fixHint: HINTS[id],
-      ...(id === 'opencode'
-        ? {}
-        : { action: { kind: 'open-login-terminal', tool: id } }),
     });
   }
 

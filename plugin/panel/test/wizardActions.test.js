@@ -82,26 +82,8 @@ test('detectTool checks the CEP host /health endpoint', async () => {
   });
 });
 
-test('detectTool uses existing platform probes for all three AI CLIs', async () => {
+test('detectTool probes Node only and refuses the AI CLIs', async () => {
   const p = platform({
-    claude: {
-      ok: true,
-      path: 'C:\\Tools\\claude.exe',
-      source: 'path',
-      version: '2.1.0',
-    },
-    codex: {
-      ok: true,
-      path: 'C:\\Tools\\codex.exe',
-      source: 'path',
-      version: '1.2.0',
-    },
-    opencode: {
-      ok: true,
-      path: 'C:\\Tools\\opencode.exe',
-      source: 'path',
-      version: '1.0.0',
-    },
     node: {
       ok: true,
       path: 'C:\\Tools\\node.exe',
@@ -109,37 +91,18 @@ test('detectTool uses existing platform probes for all three AI CLIs', async () 
       version: '24.0.0',
     },
   });
-  for (const id of ['claude', 'codex', 'opencode', 'node']) {
-    assert.equal((await detectTool(id, { platform: p })).ok, true);
+  assert.equal((await detectTool('node', { platform: p })).ok, true);
+  for (const id of ['claude', 'codex', 'opencode']) {
+    assert.equal((await detectTool(id, { platform: p })).ok, false);
   }
-  assert.deepEqual(p.calls.map((call) => call.id), [
-    'claude',
-    'codex',
-    'opencode',
-    'node',
-  ]);
-  assert.deepEqual(p.calls[0].options, { minimumVersion: '2.0.0' });
-  assert.deepEqual(p.calls[3].options, { minimumVersion: '18.0.0' });
+  assert.deepEqual(p.calls.map((call) => call.id), ['node']);
+  assert.deepEqual(p.calls[0].options, { minimumVersion: '18.0.0' });
 });
 
-test('buildInstallCommands includes the official Claude installer on Windows', () => {
+test('buildInstallCommands offers the Node installer only', () => {
   const commands = buildInstallCommands({ platform: platform() });
-  assert.deepEqual(Object.keys(commands), ['node', 'claude']);
-  assert.deepEqual(commands.node.args, ['install', '--id', 'OpenJS.NodeJS.LTS']);
-  assert.deepEqual(commands.claude, {
-    file: 'powershell',
-    executableId: 'powershell',
-    args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex'],
-  });
-  assert.equal(
-    commandPreview(commands.claude),
-    'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"',
-  );
-});
-
-test('buildInstallCommands omits the Windows-only Claude installer on macOS', () => {
-  const commands = buildInstallCommands({ platform: platform({}, 'macos-arm64') });
   assert.deepEqual(Object.keys(commands), ['node']);
+  assert.deepEqual(commands.node.args, ['install', '--id', 'OpenJS.NodeJS.LTS']);
 });
 
 test('runAction resolves the fixed installer and retains streamed output', async () => {
